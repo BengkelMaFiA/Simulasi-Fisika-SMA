@@ -138,7 +138,10 @@ canvas{width:100%;height:auto;aspect-ratio:1.76;min-height:360px;display:block;t
   background:#f6faf6;border:1px solid #d9e7dc;padding:9px 10px;border-radius:10px;
   transition:background .2s,border-color .2s;
 }
-.pill:hover{border-color:#8ebba5;background:#edf6ee}
+.pill:not(:disabled):hover{border-color:#8ebba5;background:#edf6ee}
+.pill:disabled{cursor:not-allowed;background:#f3f5f2;color:#64736a}
+.critical-preset{grid-column:1/-1}
+.preset-hint{grid-column:1/-1;margin:0;color:#526b60;font-size:12px;line-height:1.5}
 .pill.active{color:#216b57;border-color:#8fbba4;background:#e0f0e5}
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-top:17px}
 .stat{
@@ -333,6 +336,8 @@ canvas{width:100%;height:auto;aspect-ratio:1.76;min-height:360px;display:block;t
               <button type="button" class="pill" data-preset="air-glass">Udara → Kaca</button>
               <button type="button" class="pill" data-preset="water-air">Air → Udara</button>
               <button type="button" class="pill" data-preset="tir">Pantul sempurna</button>
+              <button type="button" class="pill critical-preset" id="criticalPreset" aria-describedby="criticalHint" disabled>Tepat di sudut kritis</button>
+              <p class="preset-hint" id="criticalHint">Sudut kritis hanya ada saat n₁ &gt; n₂.</p>
             </div>
           </div>
         </aside>
@@ -698,7 +703,7 @@ canvas{width:100%;height:auto;aspect-ratio:1.76;min-height:360px;display:block;t
       const cLen = L * 0.92;
       const cEnd = [cx - Math.sin(tcRad) * cLen, cy - Math.cos(tcRad) * cLen];
       line([[cx, cy], cEnd], C.critical, 1.5, [4, 5], 0.72);
-      const tcText = `θc = ${fmt(q.thetaC, 1)}°`;
+      const tcText = `θc = ${fmt(q.thetaC, 2)}°`;
       const tcFontSize = compact ? 10 : 11.5;
       ctx.save();
       ctx.font = `720 ${tcFontSize}px "Segoe UI", Arial, sans-serif`;
@@ -891,16 +896,22 @@ canvas{width:100%;height:auto;aspect-ratio:1.76;min-height:360px;display:block;t
 
   function update() {
     const q = calcPhysics();
-    controls.angle.value = String(Math.round(state.theta1));
+    const incidentText = fmt(q.theta1, Number.isInteger(q.theta1) ? 0 : 2);
+    controls.angle.step = Number.isInteger(q.theta1) ? '1' : 'any';
+    controls.angle.value = String(q.theta1);
+    controls.angle.setAttribute('aria-valuetext', `${incidentText} derajat`);
+    $('criticalPreset').disabled = !q.hasCritical;
+    $('criticalPreset').classList.toggle('active', q.atCritical);
+    $('criticalHint').hidden = q.hasCritical;
     controls.n1.value = state.n1.toFixed(2);
     controls.n2.value = state.n2.toFixed(2);
 
-    $('angleVal').textContent = `${Math.round(state.theta1)}°`;
+    $('angleVal').textContent = `${incidentText}°`;
     $('n1Val').textContent = formatMedium(state.n1);
     $('n2Val').textContent = formatMedium(state.n2);
 
     // 4 Stat cards
-    $('statIncident').textContent = `${Math.round(q.theta1)}°`;
+    $('statIncident').textContent = `${incidentText}°`;
     $('footIncident').textContent = q.theta1 === 0 ? 'Datang tegak lurus bidang batas' : 'Diukur dari garis normal';
 
     if (q.tir) {
@@ -918,7 +929,7 @@ canvas{width:100%;height:auto;aspect-ratio:1.76;min-height:360px;display:block;t
     }
 
     if (q.hasCritical && q.thetaC !== null) {
-      $('statCritical').textContent = `${fmt(q.thetaC, 1)}°`;
+      $('statCritical').textContent = `${fmt(q.thetaC, 2)}°`;
       $('footCritical').textContent = q.tir ? 'Terlampaui · terjadi pantul sempurna' : 'Batas mulai pemantulan sempurna';
     } else {
       $('statCritical').textContent = '—';
@@ -937,7 +948,7 @@ canvas{width:100%;height:auto;aspect-ratio:1.76;min-height:360px;display:block;t
       chipA.textContent = 'n₁ = n₂';
       chipB.textContent = 'Medium sejenis';
       chipC.textContent = 'Tidak berbelok';
-      $('insightText').textContent = `Kedua medium memiliki indeks bias sama (${fmt(q.n1, 2)}). Cahaya melaju tanpa perubahan kecepatan dan tidak dibelokkan (θ₂ = θ₁ = ${Math.round(q.theta1)}°).`;
+      $('insightText').textContent = `Kedua medium memiliki indeks bias sama (${fmt(q.n1, 2)}). Cahaya melaju tanpa perubahan kecepatan dan tidak dibelokkan (θ₂ = θ₁ = ${incidentText}°).`;
     } else if (q.theta1 === 0) {
       $('statBehavior').textContent = 'Diteruskan lurus';
       $('footBehavior').textContent = q.n1 < q.n2 ? 'Tegak lurus · cahaya melambat' : 'Tegak lurus · cahaya lebih cepat';
@@ -947,12 +958,12 @@ canvas{width:100%;height:auto;aspect-ratio:1.76;min-height:360px;display:block;t
       $('insightText').textContent = 'Pada sudut datang 0°, cahaya datang tegak lurus bidang batas sehingga diteruskan lurus tanpa berbelok meskipun kecepatannya berubah di medium 2.';
     } else if (q.tir) {
       $('statBehavior').textContent = 'Pantul sempurna';
-      $('footBehavior').textContent = `θ₁ > θc · dipantulkan pada ${Math.round(q.theta1)}°`;
+      $('footBehavior').textContent = `θ₁ > θc · dipantulkan pada ${incidentText}°`;
       chipA.textContent = 'n₁ > n₂';
-      chipB.textContent = `θ₁ > θc (${fmt(q.thetaC, 1)}°)`;
+      chipB.textContent = `θ₁ > θc (${fmt(q.thetaC, 2)}°)`;
       chipC.textContent = 'Pemantulan sempurna';
       chipC.classList.add('warn');
-      $('insightText').textContent = `Sudut datang ${Math.round(q.theta1)}° melebihi sudut kritis ${fmt(q.thetaC, 1)}°. Tidak ada sinar bias—seluruh cahaya dipantulkan kembali ke ${m1Label} dengan sudut pantul ${Math.round(q.theta1)}°.`;
+      $('insightText').textContent = `Sudut datang ${incidentText}° melebihi sudut kritis ${fmt(q.thetaC, 2)}°. Tidak ada sinar bias—seluruh cahaya dipantulkan kembali ke ${m1Label} dengan sudut pantul ${incidentText}°.`;
     } else if (q.atCritical) {
       $('statBehavior').textContent = 'Tepat sudut kritis';
       $('footBehavior').textContent = 'θ₂ = 90° · sejajar bidang batas';
@@ -960,30 +971,30 @@ canvas{width:100%;height:auto;aspect-ratio:1.76;min-height:360px;display:block;t
       chipB.textContent = 'θ₁ = θc';
       chipC.textContent = 'Sinar bias 90°';
       chipC.classList.add('warn');
-      $('insightText').textContent = `Sudut datang tepat sama dengan sudut kritis (${fmt(q.thetaC, 1)}°). Sinar bias merambat tepat sejajar bidang batas (θ₂ = 90°).`;
+      $('insightText').textContent = `Sudut datang tepat sama dengan sudut kritis (${fmt(q.thetaC, 2)}°). Sinar bias merambat tepat sejajar bidang batas (θ₂ = 90°).`;
     } else if (q.n1 < q.n2) {
       $('statBehavior').textContent = 'Mendekati normal';
       $('footBehavior').textContent = 'n₁ < n₂ · cahaya melambat';
       chipA.textContent = 'n₁ < n₂';
       chipB.textContent = 'Mendekati normal';
       chipC.textContent = 'Dibiaskan';
-      $('insightText').textContent = `Cahaya berpindah dari ${m1Label} ke ${m2Label} (lebih rapat). Sudut mengecil dari θ₁ = ${Math.round(q.theta1)}° menjadi θ₂ = ${fmt(q.theta2, 1)}° sehingga sinar mendekati garis normal.`;
+      $('insightText').textContent = `Cahaya berpindah dari ${m1Label} ke ${m2Label} (lebih rapat). Sudut mengecil dari θ₁ = ${incidentText}° menjadi θ₂ = ${fmt(q.theta2, 1)}° sehingga sinar mendekati garis normal.`;
     } else {
       $('statBehavior').textContent = 'Menjauhi normal';
       $('footBehavior').textContent = 'n₁ > n₂ · cahaya lebih cepat';
       chipA.textContent = 'n₁ > n₂';
       chipB.textContent = 'Menjauhi normal';
       chipC.textContent = 'Dibiaskan';
-      $('insightText').textContent = `Cahaya berpindah dari ${m1Label} ke ${m2Label} (kurang rapat). Sudut membesar dari θ₁ = ${Math.round(q.theta1)}° menjadi θ₂ = ${fmt(q.theta2, 1)}°. Coba perbesar θ₁ melewati ${fmt(q.thetaC, 1)}° untuk melihat pemantulan sempurna.`;
+      $('insightText').textContent = `Cahaya berpindah dari ${m1Label} ke ${m2Label} (kurang rapat). Sudut membesar dari θ₁ = ${incidentText}° menjadi θ₂ = ${fmt(q.theta2, 1)}°. Coba perbesar θ₁ melewati ${fmt(q.thetaC, 2)}° untuk melihat pemantulan sempurna.`;
     }
 
     // Live Snell formula substitution
     if (q.tir) {
       $('formulaStep').textContent =
-        `Untuk n₁ = ${fmt(q.n1, 2)}, n₂ = ${fmt(q.n2, 2)}, dan θ₁ = ${Math.round(q.theta1)}°: (n₁/n₂) sin θ₁ = ${fmt(q.sin2Raw, 3)} > 1, sehingga tidak ada θ₂ real dan terjadi pemantulan sempurna (θr = ${Math.round(q.theta1)}°). `;
+        `Untuk n₁ = ${fmt(q.n1, 2)}, n₂ = ${fmt(q.n2, 2)}, dan θ₁ = ${incidentText}°: (n₁/n₂) sin θ₁ = ${fmt(q.sin2Raw, 3)} > 1, sehingga tidak ada θ₂ real dan terjadi pemantulan sempurna (θr = ${incidentText}°). `;
     } else {
       $('formulaStep').textContent =
-        `Untuk n₁ = ${fmt(q.n1, 2)}, n₂ = ${fmt(q.n2, 2)}, dan θ₁ = ${Math.round(q.theta1)}°: sin θ₂ = ${fmt(q.sin2Raw, 3)}, sehingga θ₂ = ${fmt(q.theta2, 1)}°. `;
+        `Untuk n₁ = ${fmt(q.n1, 2)}, n₂ = ${fmt(q.n2, 2)}, dan θ₁ = ${incidentText}°: sin θ₂ = ${fmt(q.sin2Raw, 3)}, sehingga θ₂ = ${fmt(q.theta2, 1)}°. `;
     }
 
     // Highlight matching preset pill
@@ -1058,9 +1069,17 @@ canvas{width:100%;height:auto;aspect-ratio:1.76;min-height:360px;display:block;t
     update();
   });
 
+  $('criticalPreset').addEventListener('click', () => {
+    const { thetaC } = calcPhysics();
+    if (thetaC === null) return;
+    pause();
+    state.theta1 = thetaC;
+    update();
+  });
+
   controls.angle.addEventListener('input', e => {
     pause();
-    state.theta1 = Number(e.target.value);
+    state.theta1 = Math.round(Number(e.target.value));
     update();
   });
 
